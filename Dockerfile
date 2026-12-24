@@ -141,13 +141,13 @@ RUN if [ "${TARGETARCH}" = "arm64" ]; then \
     && dpkg --add-architecture amd64 \
     && apt-get update \
     && apt-get -y --no-install-recommends install curl ca-certificates gnupg \
-    && curl -fsSL https://ryanfortner.github.io/box64-debs/KEY.gpg | gpg --dearmor -o /usr/share/keyrings/box64-debs.gpg \
-    && curl -fsSL https://ryanfortner.github.io/box86-debs/KEY.gpg | gpg --dearmor -o /usr/share/keyrings/box86-debs.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/box64-debs.gpg] https://ryanfortner.github.io/box64-debs/debian ./" > /etc/apt/sources.list.d/box64.list \
-    && echo "deb [signed-by=/usr/share/keyrings/box86-debs.gpg] https://ryanfortner.github.io/box86-debs/debian ./" > /etc/apt/sources.list.d/box86.list \
+    && curl -fsSL https://rfort.net/box64-debs/KEY.gpg | gpg --dearmor -o /usr/share/keyrings/box64-debs.gpg \
+    && curl -fsSL https://rfort.net/box86-debs/KEY.gpg | gpg --dearmor -o /usr/share/keyrings/box86-debs.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/box64-debs.gpg] https://rfort.net/box64-debs/debian ./" > /etc/apt/sources.list.d/box64.list \
+    && echo "deb [signed-by=/usr/share/keyrings/box86-debs.gpg] https://rfort.net/box86-debs/debian ./" > /etc/apt/sources.list.d/box86.list \
     && apt-get update \
     && apt-get -y --no-install-recommends install \
-       box64-generic-arm box86-generic-arm \
+       box64 box86-generic-arm \
        libc6:armhf libstdc++6:armhf libsdl2-2.0-0:armhf libcurl4:armhf \
        libc6:amd64 libstdc++6:amd64 libsdl2-2.0-0:amd64 libpulse0:amd64 libatomic1:amd64 \
     && rm -rf /var/lib/apt/lists/* \
