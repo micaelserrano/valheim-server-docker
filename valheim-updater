@@ -210,9 +210,13 @@ download_valheim() {
 
 run_steamcmd() {
     # Kill any hung steamcmd processes
-    pkill -TERM steamcmd || true
+    pkill -TERM steamcmd || pkill -TERM -f linux32/steamcmd || true
     sleep 1
-    pkill -KILL steamcmd || true
+    pkill -KILL steamcmd || pkill -KILL -f linux32/steamcmd || true
+    # steamcmd is a 32-bit x86 binary; on arm64 hosts it runs under box86.
+    if [ "$(uname -m)" = aarch64 ]; then
+        export DEBUGGER=box86
+    fi
     # shellcheck disable=SC2086
     /opt/steamcmd/steamcmd.sh +force_install_dir "$valheim_download_path" +login anonymous +app_update "$valheim_appid" $STEAMCMD_ARGS "$@" +quit
 }

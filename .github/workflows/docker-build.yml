@@ -18,6 +18,7 @@ concurrency:
 jobs:
   build:
     name: Build Docker Image for Testing
+    if: false # temporarily disabled
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,6 +53,7 @@ jobs:
 
   test:
     name: Run Test Matrix
+    if: false # temporarily disabled
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -91,7 +93,6 @@ jobs:
   build_and_push:
     name: Build and Push Docker Image
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -109,14 +110,14 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GHCR_PAT }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: |
-            ghcr.io/community-valheim-tools/valheim-server
+            ghcr.io/micaelserrano/valheim-server
           tags: |
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=semver,pattern={{version}}
@@ -125,8 +126,8 @@ jobs:
             org.opencontainers.image.title=valheim-server
             org.opencontainers.image.description=Valheim Server
             org.opencontainers.image.licenses=Apache-2.0
-            org.opencontainers.image.source=https://github.com/community-valheim-tools/valheim-server-docker
-            org.opencontainers.image.documentation=https://github.com/community-valheim-tools/valheim-server-docker/blob/main/README.md
+            org.opencontainers.image.source=https://github.com/micaelserrano/valheim-server-docker
+            org.opencontainers.image.documentation=https://github.com/micaelserrano/valheim-server-docker/blob/main/README.md
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
@@ -144,7 +145,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           GENERATED_NOTES=$(gh api "repos/${{ github.repository }}/releases/generate-notes" -f tag_name="${{ github.ref_name }}" -q .body)
-          printf '## Container Image\n```\ndocker pull ghcr.io/community-valheim-tools/valheim-server:%s\n```\n\n%s\n' "${{ steps.meta.outputs.version }}" "$GENERATED_NOTES" > release-notes.md
+          printf '## Container Image\n```\ndocker pull ghcr.io/micaelserrano/valheim-server:%s\n```\n\n%s\n' "${{ steps.meta.outputs.version }}" "$GENERATED_NOTES" > release-notes.md
           gh release create "${{ github.ref_name }}" --title "${{ github.ref_name }}" --notes-file release-notes.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

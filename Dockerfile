@@ -1,5 +1,8 @@
+ARG TARGETARCH
+
 FROM debian:trixie-slim AS build-env
 ENV DEBIAN_FRONTEND=noninteractive
+ARG TARGETARCH
 ARG TESTS
 ARG SOURCE_COMMIT
 ARG BUSYBOX_VERSION=1.36.1
@@ -13,9 +16,10 @@ RUN apt-get -y install apt-utils
 RUN apt-get -y install build-essential curl git python3 python3-pip python3-venv shellcheck
 
 # Install Go 1.24 manually
-RUN curl -L -o /tmp/go${GO_VERSION}.linux-amd64.tar.gz https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz \
-    && tar -C /usr/local -xzf /tmp/go${GO_VERSION}.linux-amd64.tar.gz \
-    && rm /tmp/go${GO_VERSION}.linux-amd64.tar.gz
+RUN GOARCH="${TARGETARCH:-$(dpkg --print-architecture)}" \
+    && curl -fL -o /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-${GOARCH}.tar.gz" \
+    && tar -C /usr/local -xzf /tmp/go.tar.gz \
+    && rm /tmp/go.tar.gz
 ENV PATH=$PATH:/usr/local/go/bin
 ENV GOPATH=/go
 ENV PATH=$PATH:$GOPATH/bin
@@ -96,7 +100,8 @@ RUN mkdir -p /usr/local/etc/supervisor/conf.d/ \
 RUN echo "${SOURCE_COMMIT:-unknown}" > /usr/local/etc/git-commit.HEAD
 
 
-FROM --platform=linux/386 debian:buster-slim AS i386-libs
+# Native 32-bit libraries for steamcmd/Valheim on amd64 hosts.
+FROM --platform=linux/386 debian:buster-slim AS libs-amd64
 ENV DEBIAN_FRONTEND=noninteractive
 RUN sed -i -E 's/(deb|security).debian.org/archive.debian.org/g' /etc/apt/sources.list \
     && apt-get update \
@@ -105,16 +110,48 @@ RUN sed -i -E 's/(deb|security).debian.org/archive.debian.org/g' /etc/apt/source
     libstdc++6 \
     libsdl2-2.0-0 \
     libcurl4 \
-    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
+    && mkdir -p /out/lib /out/usr/lib \
+    && cp -a /lib/ld-linux.so.2 /out/lib/ \
+    && cp -a /lib/i386-linux-gnu /out/lib/ \
+    && cp -a /usr/lib/i386-linux-gnu /out/usr/lib/
+
+# arm64 hosts emulate x86 via box64/box86 and install their libraries in the final stage.
+FROM debian:trixie-slim AS libs-arm64
+RUN mkdir -p /out/lib /out/usr/lib
+
+FROM libs-${TARGETARCH} AS arch-libs
 
 
 FROM debian:trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive
+ARG TARGETARCH
 COPY --from=build-env /usr/local/ /usr/local/
-COPY --from=i386-libs /lib/ld-linux.so.2 /lib/ld-linux.so.2
-COPY --from=i386-libs /lib/i386-linux-gnu /lib/i386-linux-gnu
-COPY --from=i386-libs /usr/lib/i386-linux-gnu /usr/lib/i386-linux-gnu
+COPY --from=arch-libs /out/ /tmp/arch-libs/
+RUN cp -a /tmp/arch-libs/lib/. /lib/ \
+    && cp -a /tmp/arch-libs/usr/lib/. /usr/lib/ \
+    && rm -rf /tmp/arch-libs
 COPY fake-supervisord /usr/bin/supervisord
+
+# On arm64, steamcmd (32-bit x86) runs under box86 and the Valheim server
+# (64-bit x86) under box64. Box86 executes as a 32-bit ARM process, so the
+# host CPU must support AArch32 (e.g. Raspberry Pi 4/5; not Apple Silicon or Graviton).
+RUN if [ "${TARGETARCH}" = "arm64" ]; then \
+    dpkg --add-architecture armhf \
+    && dpkg --add-architecture amd64 \
+    && apt-get update \
+    && apt-get -y --no-install-recommends install curl ca-certificates gnupg \
+    && curl -fsSL https://ryanfortner.github.io/box64-debs/KEY.gpg | gpg --dearmor -o /usr/share/keyrings/box64-debs.gpg \
+    && curl -fsSL https://ryanfortner.github.io/box86-debs/KEY.gpg | gpg --dearmor -o /usr/share/keyrings/box86-debs.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/box64-debs.gpg] https://ryanfortner.github.io/box64-debs/debian ./" > /etc/apt/sources.list.d/box64.list \
+    && echo "deb [signed-by=/usr/share/keyrings/box86-debs.gpg] https://ryanfortner.github.io/box86-debs/debian ./" > /etc/apt/sources.list.d/box86.list \
+    && apt-get update \
+    && apt-get -y --no-install-recommends install \
+       box64-generic-arm box86-generic-arm \
+       libc6:armhf libstdc++6:armhf libsdl2-2.0-0:armhf libcurl4:armhf \
+       libc6:amd64 libstdc++6:amd64 libsdl2-2.0-0:amd64 libpulse0:amd64 libatomic1:amd64 \
+    && rm -rf /var/lib/apt/lists/* \
+    ; fi
 
 RUN groupadd -g "${PGID:-0}" -o valheim \
     && useradd -g "${PGID:-0}" -u "${PUID:-0}" -o --create-home valheim \
@@ -183,7 +220,7 @@ RUN groupadd -g "${PGID:-0}" -o valheim \
     /opt/steamcmd/linux32/steamerrorreporter \
     /usr/bin/supervisord \
     && cd "/opt/steamcmd" \
-    && su - valheim -c "/opt/steamcmd/steamcmd.sh +login anonymous +quit" \
+    && su - valheim -c "if [ \"$(uname -m)\" = aarch64 ]; then export DEBUGGER=box86; fi; /opt/steamcmd/steamcmd.sh +login anonymous +quit" \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
     && date --utc --iso-8601=seconds > /usr/local/etc/build.date
 
