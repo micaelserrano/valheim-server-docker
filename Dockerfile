@@ -148,7 +148,7 @@ RUN if [ "${TARGETARCH}" = "arm64" ]; then \
     && apt-get update \
     && apt-get -y --no-install-recommends install \
        box64 box86-generic-arm \
-       libc6:armhf libstdc++6:armhf libsdl2-2.0-0:armhf libcurl4:armhf \
+       libc6:armhf libstdc++6:armhf libsdl2-2.0-0:armhf libcurl4t64:armhf \
        libc6:amd64 libstdc++6:amd64 libsdl2-2.0-0:amd64 libpulse0:amd64 libatomic1:amd64 \
     && rm -rf /var/lib/apt/lists/* \
     ; fi
